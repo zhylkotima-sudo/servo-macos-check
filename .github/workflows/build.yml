@@ -66,3 +66,26 @@ jobs:
           path: source/render.png
           retention-days: 1
           if-no-files-found: ignore
+      - name: Collect upstream distribution
+        working-directory: source
+        run: |
+          set -eu
+          mkdir -p ../dist/target/release ../dist/components/default-resources
+          cp -p target/release/servoshell ../dist/target/release/
+          if [ -d target/release/lib ]; then cp -RL target/release/lib ../dist/target/release/; fi
+          cp -R resources LICENSE LICENSE_WHATWG_SPECS ../dist/
+          cp -R components/default-resources/resources ../dist/components/default-resources/
+          echo "Source and build instructions: https://github.com/servo/servo/tree/$(git rev-parse HEAD)" > ../dist/SOURCE.txt
+          cd ../dist
+          codesign --verify --strict target/release/servoshell
+          otool -L target/release/servoshell
+          shasum -a 256 target/release/servoshell
+          COPYFILE_DISABLE=1 tar -czf ../servo-macos-arm64.tar.gz target resources components LICENSE LICENSE_WHATWG_SPECS SOURCE.txt
+      - name: Save upstream binary for one day
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: servo-macos-arm64
+          path: servo-macos-arm64.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
