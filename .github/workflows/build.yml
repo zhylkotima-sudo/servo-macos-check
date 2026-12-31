@@ -1,0 +1,68 @@
+name: Build and render
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event.repository.private == false
+    runs-on: macos-15
+    timeout-minutes: 175
+    env:
+      CARGO_BUILD_JOBS: '3'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+      CARGO_PROFILE_RELEASE_DEBUG: '0'
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - name: Verify platform and upstream revision
+        run: |
+          set -eu
+          test "$(uname -m)" = arm64
+          df -h .
+          git clone --depth 1 --branch v0.9.0 https://github.com/servo/servo.git source
+          cd source
+          test "$(git rev-parse HEAD)" = d3c09dcb1e33f1106af961a2bb2e9db953b1edf8
+          for name in uv cmake pkg-config; do
+            command -v "$name" || brew install "$name"
+          done
+          rustup toolchain install 1.99.1 --profile minimal
+      - name: Compile locked release
+        working-directory: source
+        env:
+          RUSTUP_TOOLCHAIN: 1.99.1
+        run: |
+          ./mach build --release --media-stack dummy --locked
+          lipo -verify_arch arm64 target/release/servoshell
+          target/release/servoshell --version
+          df -h .
+      - name: Render a local WebAssembly test
+        working-directory: source
+        run: |
+          cat > test.html <<'HTML'
+          <!doctype html><html style="background:#c33020"><title>Wasm test</title>
+          <body><script>
+          const bytes = new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,127,3,2,1,0,7,5,1,1,102,0,0,10,6,1,4,0,65,42,11]);
+          if (new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports.f() === 42)
+            document.documentElement.style.background = "#16b450";
+          </script></body></html>
+          HTML
+          python3 - <<'PY'
+          import pathlib, subprocess
+          subprocess.run(["target/release/servoshell","--headless","-o","render.png",pathlib.Path("test.html").resolve().as_uri()],timeout=90,check=True)
+          PY
+          cat > check.swift <<'SWIFT'
+          import AppKit
+          let image = NSBitmapImageRep(data: try Data(contentsOf: URL(fileURLWithPath:"render.png")))!
+          let c = image.colorAt(x:image.pixelsWide/2,y:image.pixelsHigh/2)!.usingColorSpace(.sRGB)!
+          print(image.pixelsWide, image.pixelsHigh, c)
+          guard c.greenComponent > 0.55 && c.redComponent < 0.25 && c.blueComponent < 0.5 else {exit(1)}
+          SWIFT
+          swift check.swift
+      - name: Save test image
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: render
+          path: source/render.png
+          retention-days: 1
+          if-no-files-found: ignore
