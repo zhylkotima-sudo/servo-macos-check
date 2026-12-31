@@ -48,7 +48,7 @@ jobs:
           HTML
           python3 - <<'PY'
           import pathlib, subprocess
-          subprocess.run(["target/release/servoshell","--headless","-o","render.png",pathlib.Path("test.html").resolve().as_uri()],timeout=90,check=True)
+          subprocess.run(["target/release/servoshell","--headless","--exit","-o","render.png",pathlib.Path("test.html").resolve().as_uri()],timeout=90,check=True)
           PY
           cat > check.swift <<'SWIFT'
           import AppKit
