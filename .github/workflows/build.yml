@@ -32,7 +32,7 @@ jobs:
           RUSTUP_TOOLCHAIN: 1.99.1
         run: |
           ./mach build --release --media-stack dummy --locked
-          lipo -verify_arch arm64 target/release/servoshell
+          lipo target/release/servoshell -verify_arch arm64
           target/release/servoshell --version
           df -h .
       - name: Render a local WebAssembly test
@@ -60,7 +60,7 @@ jobs:
           swift check.swift
       - name: Save test image
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: render
           path: source/render.png
